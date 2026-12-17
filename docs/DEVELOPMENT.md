@@ -75,7 +75,7 @@ sends nothing and hides the setting. To test the signal from a local build:
 TelemetryDeck's test mode. A fork that wants its own statistics changes the app ID
 in [`Telemetry.swift`](../Sources/TomTomKit/Sync/Telemetry.swift).
 
-**Signing:** releases are signed ad hoc. The cask removes the quarantine flag, so
+**Signing:** releases are signed ad hoc with the hardened runtime, so other processes can't load code into the app. The cask removes the quarantine flag, so
 Homebrew users get no Gatekeeper warning; users who download the ZIP directly
 click *Open Anyway*. Developer ID signing is on the [roadmap](ROADMAP.md).
 `build-app.sh` already supports it:
