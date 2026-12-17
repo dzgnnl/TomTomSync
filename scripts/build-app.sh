@@ -82,8 +82,10 @@ if [ -n "${SIGN_IDENTITY:-}" ]; then
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" build/ttsync "$APP/Contents/MacOS/ttsync"
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
 else
-    codesign --force --sign - build/ttsync "$APP/Contents/MacOS/ttsync"
-    codesign --force --sign - "$APP"
+    # Ad hoc, with the hardened runtime: no other process can load its code
+    # into the app (DYLD_INSERT_LIBRARIES is ignored).
+    codesign --force --options runtime --sign - build/ttsync "$APP/Contents/MacOS/ttsync"
+    codesign --force --options runtime --sign - "$APP"
 fi
 echo "Built $APP and build/ttsync ($VERSION)"
 
