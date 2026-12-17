@@ -37,7 +37,9 @@ public enum StravaRouteSync {
                             log: SyncLog) async throws -> Summary {
         let fm = FileManager.default
         let dir = RouteSync.stravaFolder(root: root)
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Exporter.makePrivate(root: root)
+        try Exporter.makePrivate(RouteSync.folder(root: root))
+        try Exporter.makePrivate(dir)
 
         let wanted = kinds.isEmpty ? [] : wanted(try await client.routes(), kinds: kinds)
         var index = loadIndex(root: root)

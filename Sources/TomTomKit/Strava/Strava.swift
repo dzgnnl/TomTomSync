@@ -85,7 +85,7 @@ public struct StravaLedger: Sendable {
     public mutating func record(_ fit: URL, activityID: Int64?) throws {
         uploads[fit.lastPathComponent] = activityID ?? 0
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try enc.encode(uploads).write(to: url, options: .atomic)
+        try Exporter.writePrivate(enc.encode(uploads), to: url)
     }
 }
 

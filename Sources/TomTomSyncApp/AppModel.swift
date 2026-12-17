@@ -352,7 +352,7 @@ final class AppModel {
 
     func openRoutesFolder() {
         let dir = RouteSync.folder()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         NSWorkspace.shared.open(dir)
     }
 }
