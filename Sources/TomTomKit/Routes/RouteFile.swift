@@ -19,7 +19,7 @@ public enum RouteFile {
 
     public static func fileID(slot: Int) -> UInt32 { fileType | UInt32(slot) }
 
-    public enum DecodeError: Error { case notARouteFile, noPoints }
+    public enum DecodeError: Error { case notARouteFile, noPoints, invalidPoints }
 
     /// Encodes a route that is already within `maximumPoints`.
     public static func encode(_ route: Route, name: String, date: Date = Date()) -> [UInt8] {
@@ -84,12 +84,16 @@ public enum RouteFile {
             guard let v = try f?.message().first(1)?.uint32 else { return nil }
             return Double(Int32(bitPattern: v)) / 1e7
         }
-        let name = try track.first(1)?.message().first(1)?.string ?? ""
+        let name = (try track.first(1)?.message().first(1)?.string ?? "").displaySafe
         var segments: [[Route.Point]] = []
+        var count = 0
         for seg in try track.first(3)?.message().all(2) ?? [] {
             segments.append(try seg.message().all(2).compactMap { cd in
                 guard let c = try cd.message().first(1)?.message(),
                       let lat = try latLon(c.first(1)), let lon = try latLon(c.first(2)) else { return nil }
+                // The same limits as for a GPX file: the route is saved as one.
+                count += 1
+                guard abs(lat) <= 90, abs(lon) <= 180, count <= GPX.maximumPoints else { throw DecodeError.invalidPoints }
                 return Route.Point(latitude: lat, longitude: lon)
             })
         }

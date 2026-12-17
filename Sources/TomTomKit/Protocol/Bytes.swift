@@ -29,3 +29,21 @@ extension Array where Element == UInt8 {
 extension UInt32 {
     public var hex: String { String(format: "0x%08x", self) }
 }
+
+extension String {
+    /// Text from the watch or from Strava, safe to print and to use in a file
+    /// name: without control characters (terminal escape sequences, NUL, line
+    /// breaks) and without the characters that reverse the reading direction.
+    public var displaySafe: String {
+        String(String.UnicodeScalarView(unicodeScalars.filter {
+            switch $0.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator, .surrogate, .unassigned: return false
+            default: break
+            }
+            switch $0.value {
+            case 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069, 0xFFFE, 0xFFFF: return false
+            default: return true
+            }
+        }))
+    }
+}

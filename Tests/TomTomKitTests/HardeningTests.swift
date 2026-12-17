@@ -58,6 +58,33 @@ import Testing
     }
 }
 
+@Suite struct UntrustedTextTests {
+    @Test func textFromTheWatchOrStravaLosesControlCharacters() {
+        #expect("Loop\u{1B}[2J\u{07}\u{00}\n\u{202E}gpx".displaySafe == "Loop[2Jgpx")
+        #expect("Rondje Weesp 🏃‍♀️ 10 km".displaySafe == "Rondje Weesp 🏃‍♀️ 10 km")
+    }
+
+    @Test func stravaRouteNamesAreCleaned() throws {
+        let json = #"[{"id_str":"1","name":"x\u001b[2Jy","type":2}]"#
+        #expect(try StravaRoute.decodeList(Data(json.utf8)).first?.name == "x[2Jy")
+    }
+
+    /// A route from the watch is saved as GPX, so it must pass what GPX reading accepts.
+    @Test func watchRoutesOutsideTheMapAreUnreadable() throws {
+        let bad = Route(name: "r", segments: [[.init(latitude: 100, longitude: 4.9), .init(latitude: 52, longitude: 4.9)]])
+        #expect(throws: RouteFile.DecodeError.self) { try RouteFile.decode(RouteFile.encode(bad, name: "r")) }
+        let named = Route(name: "r", segments: [[.init(latitude: 52, longitude: 4.9), .init(latitude: 52.01, longitude: 4.9)]])
+        #expect(try RouteFile.decode(RouteFile.encode(named, name: "a\u{00}b\u{1B}c")).name == "abc")
+    }
+
+    @Test func updateVersionsArePlainAndShort() {
+        for bad in ["v1.2.3\n", "v٣.1", "v" + String(repeating: "9", count: 50), "v1.2.3.4.5", "v1..2", "v"] {
+            #expect(throws: (any Error).self) { try UpdateCheck.parse(Data(#"{"tag_name":"\#(bad.replacingOccurrences(of: "\n", with: "\\n"))"}"#.utf8)) }
+        }
+        #expect(throws: Never.self) { try UpdateCheck.parse(Data(#"{"tag_name":"v10.20.3"}"#.utf8)) }
+    }
+}
+
 @Suite struct PluggedDevicesTests {
     @Test func onlyKnownWatchesCountAsConnected() {
         var d = PluggedDevices<String>()
