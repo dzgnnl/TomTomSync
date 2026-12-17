@@ -166,7 +166,10 @@ public enum RouteSync {
         }
         let fm = FileManager.default
         let dir = folder(root: root)
-        if !dryRun { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+        if !dryRun {
+            try Exporter.makePrivate(root: root)
+            try Exporter.makePrivate(dir)
+        }
 
         let files = try readWatchRoutes(watch)
         let onWatch = files.mapValues(\.route)
@@ -178,7 +181,7 @@ public enum RouteSync {
         let firstSync = marker.map { !fm.fileExists(atPath: $0.path) } ?? true
         let backup = dir.appendingPathComponent(".watch-backup-\(serial ?? "unknown")")
         func saveBackup(_ ids: some Sequence<UInt32>, suffix: String = "") throws {
-            try fm.createDirectory(at: backup, withIntermediateDirectories: true)
+            try Exporter.makePrivate(backup)
             for id in ids { try Data(files[id]!.bytes).write(to: backup.appendingPathComponent("\(id.hex)\(suffix).bin")) }
         }
         // Keep the original files of a new watch: the format was reverse engineered.

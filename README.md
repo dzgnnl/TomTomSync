@@ -45,8 +45,9 @@ Requires macOS 14 or newer.
   <details><summary>Screenshot of the settings</summary>
   <img src="docs/images/settings.png" width="460" alt="The settings window: sync steps, routes, Strava and feedback">
   </details>
-- A second-hand watch may still hold the previous owner's activities. They are saved
-  and uploaded like your own, so turn off Strava upload for its first sync.
+- A second-hand watch, or someone else's, may hold another person's activities. They
+  are saved, removed from the watch and uploaded like your own, so turn off Strava
+  upload and removal before its first sync.
 
 ## Routes
 
