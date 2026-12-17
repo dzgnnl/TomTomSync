@@ -37,13 +37,20 @@ the Command Line Tools. `--zip` creates `build/TomTomSync-<version>.zip`.
 ## Releases
 
 Run **Actions → Release → Run workflow** on `main` and enter the version, e.g.
-`v0.2.0`. A new version tags `main`'s latest commit; an existing tag must point
-to a commit on `main`. The source is built and tested without release
+`v0.2.0`. A new version tags the commit the run was started on; an existing tag
+must point to a commit on `main`. The source is built and tested without release
 credentials, then separate jobs publish the release and update the cask.
 
 A published version is never replaced: running the workflow again for an existing
 release keeps its archive and only rewrites the cask, with the checksum of the
 published archive. To ship a fix, release a new version.
+
+The archive is tied to the build at each step: the publishing job compares its
+checksum with the one from the build job and checks that the tag points at the built
+commit, then attests the build provenance. The cask job verifies that attestation
+(`gh attestation verify`), so an archive from a release made by hand never reaches
+the cask, and it refuses a version older than the one in the tap. Releases up to
+v0.2.1 have no provenance, so the workflow can't be run again for them.
 
 The publishing jobs use the GitHub Actions environment `release`. The
 `if: github.ref == 'refs/heads/main'` checks live in the workflow file, so a
@@ -54,14 +61,14 @@ are what actually protect the token. Set up (Settings → Environments):
   add the branch rule `main` and nothing else.
 - `TAP_TOKEN` as an **environment secret** of `release`, with no
   repository-level copy (repository secrets are readable from any branch).
-- Optional: a required reviewer for an extra approval step. With one, a release
-  run waits twice for **Review deployments**: once to publish the release and
-  once to update the cask.
+- A required reviewer. A release run waits twice for **Review deployments**: once
+  to publish the release and once to update the cask. Approve both within 30 days;
+  after that the run fails and the built archive is gone.
 
 [`release.yml`](../.github/workflows/release.yml) publishes the GitHub release
 and writes the cask (`packaging/homebrew/tomtomsync.rb.in`, via
 `scripts/update-cask.sh`) to [dzgnnl/homebrew-tap](https://github.com/dzgnnl/homebrew-tap).
-[`ci.yml`](../.github/workflows/ci.yml) tests every push and pull request.
+[`ci.yml`](../.github/workflows/ci.yml) tests every pull request and every push to `main`.
 
 The secret `TAP_TOKEN` is a fine-grained token with **Contents: read and write**
 on `homebrew-tap` only, and it expires yearly. If the cask step fails, renew the
