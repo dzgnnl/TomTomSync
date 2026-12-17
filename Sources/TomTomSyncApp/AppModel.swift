@@ -197,8 +197,9 @@ final class AppModel {
 
     func stravaLogout() async {
         guard let c = strava else { return }
-        await StravaClient(credentials: c).logout()
+        let revoked = await StravaClient(credentials: c).logout()
         strava = StravaCredentials.load()
+        stravaMessage = revoked ? nil : StravaClient.revokeHint
     }
 
     func upload(_ a: ExportedActivity) async {

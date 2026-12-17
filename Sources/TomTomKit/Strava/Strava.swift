@@ -11,7 +11,7 @@ public enum StravaError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .notConfigured: return "Strava is not set up. Run: ttsync strava login --client-id ID --client-secret SECRET"
+        case .notConfigured: return "Strava is not set up. Run: ttsync strava login --client-id ID"
         case .notLoggedIn: return "Not logged in to Strava. Run: ttsync strava login"
         case .authorizationDenied(let e): return "Strava authorization was denied (\(e))"
         case .missingScope(let s): return "Strava did not grant upload permission (granted: \(s)). Tick 'Upload your activities' when authorizing."
@@ -127,7 +127,7 @@ public struct StravaRoute: Sendable, Equatable {
         return try JSONDecoder().decode([Raw].self, from: data).compactMap { r in
             guard let id = r.id_str ?? r.id.map(String.init), !id.isEmpty, id.allSatisfy(\.isASCII), id.allSatisfy(\.isNumber) else { return nil }
             let created = date(r.created_at) ?? .distantPast
-            return StravaRoute(id: id, name: r.name ?? "Route", kind: r.type.flatMap(Kind.init(stravaType:)),
+            return StravaRoute(id: id, name: r.name?.displaySafe ?? "Route", kind: r.type.flatMap(Kind.init(stravaType:)),
                                starred: r.starred ?? false, isPrivate: r.private ?? false,
                                createdAt: created, updatedAt: date(r.updated_at) ?? created)
         }
@@ -194,17 +194,26 @@ public final class StravaClient: @unchecked Sendable {
         try await tokenRequest(["grant_type": "authorization_code", "code": code])
     }
 
-    /// Revokes the app's access at Strava (best effort) and forgets the tokens.
-    public func logout() async {
+    public static let revokeHint = "Strava could not be reached to revoke access. Remove TomTomSync's access at strava.com/settings/apps."
+
+    /// Revokes the app's access at Strava and forgets the tokens. Returns false
+    /// when Strava did not confirm: the tokens are gone from this Mac, but a
+    /// copy of them would still work.
+    @discardableResult
+    public func logout() async -> Bool {
+        var revoked = false
         if let token = try? await accessToken() {
             var req = URLRequest(url: URL(string: "https://www.strava.com/oauth/deauthorize")!)
             req.httpMethod = "POST"
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            _ = try? await session.data(for: req)
+            if let (_, response) = try? await session.data(for: req), let http = response as? HTTPURLResponse {
+                revoked = (200..<300).contains(http.statusCode)
+            }
         }
         credentials.accessToken = nil; credentials.refreshToken = nil; credentials.expiresAt = nil
         credentials.athlete = nil; credentials.athleteID = nil; credentials.scope = nil
         try? credentials.save()
+        return revoked
     }
 
     private func tokenRequest(_ params: [String: String]) async throws {

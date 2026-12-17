@@ -24,7 +24,7 @@ public enum UpdateCheck {
         let b = try JSONDecoder().decode(Body.self, from: data)
         let version = b.tag_name.hasPrefix("v") ? String(b.tag_name.dropFirst()) : b.tag_name
         // The version is shown and put in a link: accept only a plain version number.
-        guard version.range(of: #"^\d+(\.\d+)*$"#, options: .regularExpression) != nil,
+        guard version.range(of: #"\A[0-9]{1,4}(\.[0-9]{1,4}){0,3}\z"#, options: .regularExpression) != nil,
               let url = URL(string: "https://github.com/dzgnnl/TomTomSync/releases/tag/v\(version)") else {
             throw WatchError.badResponse("update check: unexpected version \(b.tag_name.prefix(20))")
         }

@@ -49,7 +49,7 @@ func option(_ name: String) -> String? {
 
 func connect() throws -> Watch {
     let w = try Watch.connect()
-    print("Connected: TomTom \(w.model.name)\(w.transport.serialNumber.map { " (serial \($0))" } ?? "")")
+    print("Connected: TomTom \(w.model.name)\(w.transport.serialNumber.map { " (serial \($0.displaySafe))" } ?? "")")
     return w
 }
 
@@ -77,7 +77,7 @@ func readSecret(prompt: String) throws -> String {
     switch cmd {
     case "info":
         let w = try connect()
-        print("Firmware:   \(try w.firmwareVersion())")
+        print("Firmware:   \(try w.firmwareVersion().displaySafe)")
         print("Product ID: \(String(format: "0x%x", try w.productID()))")
         let (st, _) = try TimeSync.status(watch: w)
         print("Watch UTC:  \(st.watchUTC) (drift \(Int(st.clockDrift))s)")
@@ -275,8 +275,10 @@ func listFolder() {
         }
 
     case "logout":
-        if let c = StravaCredentials.load() { await StravaClient(credentials: c).logout() }
+        var revoked = true
+        if let c = StravaCredentials.load(), c.isLoggedIn { revoked = await StravaClient(credentials: c).logout() }
         print("Logged out of Strava")
+        if !revoked { print("⚠︎ " + StravaClient.revokeHint) }
 
     default:
         print(usage)
