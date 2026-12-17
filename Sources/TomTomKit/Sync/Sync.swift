@@ -46,18 +46,33 @@ public enum Exporter {
     /// and skipped, so one bad file doesn't hold up the others. After two
     /// failures in a row the connection is assumed to be gone and the export
     /// stops; what was exported until then is still returned.
+    /// Creates a folder that only this account can open, and closes one made by
+    /// an earlier version: activities and routes are GPS tracks that often
+    /// start at home, and other accounts on the Mac can look into a home folder.
+    static func makePrivate(_ dir: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+    }
+
+    /// The same for `~/TomTom` itself. A folder the user picked with `--out`
+    /// keeps its permissions; what is created inside it is private.
+    static func makePrivate(root: URL) throws {
+        if root.standardizedFileURL == defaultRoot.standardizedFileURL { try makePrivate(root) }
+    }
+
+    /// For state files that sit directly in the root.
+    static func writePrivate(_ data: Data, to url: URL) throws {
+        try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
     public static func exportAll(watch: Watch, root: URL = defaultRoot, deleteAfterExport: Bool,
                                  log: SyncLog, onFailure: ((String) -> Void)? = nil) throws -> [ExportResult] {
-        let fm = FileManager.default
         let ttbinDir = root.appendingPathComponent("ttbin"), fitDir = root.appendingPathComponent("fit")
-        try fm.createDirectory(at: ttbinDir, withIntermediateDirectories: true,
-                               attributes: [.posixPermissions: 0o700])
-        try fm.createDirectory(at: fitDir, withIntermediateDirectories: true,
-                               attributes: [.posixPermissions: 0o700])
-        // Tighten permissions on directories created by earlier versions too;
-        // activity exports contain precise GPS tracks.
-        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: ttbinDir.path)
-        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fitDir.path)
+        try makePrivate(root: root)
+        try makePrivate(ttbinDir)
+        try makePrivate(fitDir)
 
         let files = try watch.listFiles(type: FileID.ttbinType)
         log("\(files.count) activit\(files.count == 1 ? "y" : "ies") on the watch")
@@ -275,8 +290,8 @@ public enum TimeSync {
             return false
         }
         let original = settings.data
-        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
-        try Data(original).write(to: backupURL(for: watch, in: backups, pending: true), options: .atomic)
+        try Exporter.makePrivate(backups)
+        try Exporter.writePrivate(Data(original), to: backupURL(for: watch, in: backups, pending: true))
         _ = settings.setUTCOffset(st.desiredOffset)
         do {
             try watch.writeVerified(FileID.manifest, settings.data)
@@ -389,7 +404,7 @@ struct PendingUploads {
             if files.isEmpty {
                 if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
             } else {
-                try JSONEncoder().encode(files).write(to: url, options: .atomic)
+                try Exporter.writePrivate(JSONEncoder().encode(files), to: url)
                 try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             }
             saveError = nil

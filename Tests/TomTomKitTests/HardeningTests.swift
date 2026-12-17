@@ -31,6 +31,28 @@ import Testing
         #expect(PendingUploads(root: root).files == ["ok.fit"])
     }
 
+    private func mode(_ url: URL) throws -> Int {
+        try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
+    }
+
+    @Test func foldersAndStateFilesAreForThisAccountOnly() throws {
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // A folder made by an earlier version, open to other accounts.
+        let routes = RouteSync.folder(root: root)
+        try FileManager.default.createDirectory(at: routes, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        try Exporter.makePrivate(routes)
+        #expect(try mode(routes) == 0o700)
+
+        var ledger = StravaLedger(root: root)
+        try ledger.record(root.appendingPathComponent("fit/a.fit"), activityID: 1)
+        #expect(try mode(root.appendingPathComponent("strava-uploads.json")) == 0o600)
+
+        var pending = PendingUploads(root: root)
+        pending.add([root.appendingPathComponent("fit/a.fit")])
+        #expect(try mode(root.appendingPathComponent("strava-pending.json")) == 0o600)
+    }
+
     @Test func gpxWriteDropsControlCharacters() throws {
         let route = Route(name: "Bad\u{01}name\u{FFFF} & <more>", segments: [[.init(latitude: 52, longitude: 4.9), .init(latitude: 52.01, longitude: 4.9)]])
         let back = try GPX.parse(GPX.write(route), fallbackName: "x")
