@@ -86,32 +86,52 @@ jobs:
       contents: write
       id-token: write       # build provenance
       attestations: write
-    outputs:
-      created: ${{ steps.publish.outputs.created }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tomtomsync-release
           path: artifact
 
+      # Before anything is published: is this the archive to stand for?
+      - name: Check the archive
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          echo "$SHA256  artifact/TomTomSync-$VERSION.zip" | sha256sum --check --strict
+          # A published version is never replaced: people may already have it.
+          if PUBLISHED=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets \
+               --jq '.assets[] | select(.name == "TomTomSync-'"$VERSION"'.zip") | .digest' 2>/dev/null); then
+            echo "::notice::Release $VERSION already exists; keeping its archive."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            # Published by an earlier attempt of this run: attest it again below,
+            # in case that attempt stopped before the attestation.
+            if [ "$PUBLISHED" = "sha256:$SHA256" ]; then echo "attest=true" >> "$GITHUB_OUTPUT"; fi
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "attest=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Signed statement that this workflow built the archive from this commit;
+      # the cask job checks it. Made before the release, so a release never
+      # exists without it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.check.outputs.attest == 'true'
+        with:
+          subject-path: artifact/TomTomSync-${{ needs.build.outputs.version }}.zip
+
       - name: Publish GitHub release
-        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
           SHA: ${{ needs.build.outputs.sha }}
-          SHA256: ${{ needs.build.outputs.sha256 }}
+          EXISTS: ${{ steps.check.outputs.exists }}
         run: |
-          ZIP="artifact/TomTomSync-$VERSION.zip"
-          echo "$SHA256  $ZIP" | sha256sum --check --strict
-          # A published version is never replaced: people may already have it.
-          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::notice::Release $VERSION already exists; keeping its archive."
-            echo "created=false" >> "$GITHUB_OUTPUT"
-          else
-            gh release create "$VERSION" "$ZIP" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
-              --title "TomTomSync ${VERSION#v}" --generate-notes
-            echo "created=true" >> "$GITHUB_OUTPUT"
+          if [ "$EXISTS" != "true" ]; then
+            gh release create "$VERSION" "artifact/TomTomSync-$VERSION.zip" --repo "$GITHUB_REPOSITORY" \
+              --target "$SHA" --title "TomTomSync ${VERSION#v}" --generate-notes
           fi
           # A tag pushed in the meantime could point somewhere else.
           TAG_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)
@@ -119,13 +139,6 @@ jobs:
             echo "::error::Tag $VERSION points at $TAG_SHA, the archive was built from $SHA"
             exit 1
           fi
-
-      # Signed statement that this workflow built the archive from this commit;
-      # the cask job checks it.
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: steps.publish.outputs.created == 'true'
-        with:
-          subject-path: artifact/TomTomSync-${{ needs.build.outputs.version }}.zip
 
   update-homebrew-cask:
     if: github.ref == 'refs/heads/main'
