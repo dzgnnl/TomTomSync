@@ -100,6 +100,49 @@ import Testing
     }
 }
 
+@Suite struct WatchLockFileTests {
+    private func mode(_ url: URL) throws -> Int {
+        try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
+    }
+
+    /// Another account could link someone's private file at the lock path.
+    @Test func aHardLinkToAPrivateFileIsLeftAlone() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ttsync-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let secret = dir.appendingPathComponent("secret"), lock = dir.appendingPathComponent("watch.lock")
+        try Data("private".utf8).write(to: secret)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: secret.path)
+        try FileManager.default.linkItem(at: secret, to: lock)
+
+        _ = try WatchLock(url: lock)
+        #expect(try mode(secret) == 0o600)
+    }
+
+    @Test func anExistingLockFileKeepsItsModeAndStillLocks() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ttsync-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let lock = dir.appendingPathComponent("watch.lock")
+        try Data().write(to: lock)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: lock.path)
+
+        let first = try WatchLock(url: lock)
+        #expect(try mode(lock) == 0o644)
+        #expect(throws: TransportError.self) { try WatchLock(url: lock) }
+        first.release()
+    }
+
+    @Test func aNewLockFileIsOpenToEveryAccount() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ttsync-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let lock = dir.appendingPathComponent("watch.lock")
+        let held = try WatchLock(url: lock)
+        #expect(try mode(lock) == 0o666)
+        held.release()
+    }
+}
+
 @Suite struct OAuthCallbackTests {
     /// The redirect goes to "localhost", which can mean 127.0.0.1 or ::1.
     @Test(arguments: ["127.0.0.1", "[::1]"]) func answersOnBothLoopbackAddresses(host: String) async throws {

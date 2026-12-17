@@ -91,8 +91,7 @@ final class WatchLock {
     init(url: URL = WatchLock.defaultURL) throws {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Nothing is ever written to the file; other accounts must be able to open it.
-        fd = open(url.path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o666)
-        if fd >= 0 { fchmod(fd, 0o666) }   // not narrowed by the umask
+        fd = Self.openLockFile(url.path)
         // Where locking itself doesn't work (the file can't be created, or the
         // home folder is on a volume without flock), syncing goes on without
         // it: never being able to sync is worse than the rare collision.
@@ -104,6 +103,30 @@ final class WatchLock {
         Darwin.close(fd)
         fd = -1
         if taken { throw TransportError.busy }
+    }
+
+    /// /tmp is writable by every account, so whatever sits at the path may have
+    /// been put there by someone else. Only a file this process created gets its
+    /// mode changed, and an existing one is opened read-only and must be a
+    /// regular file with one name: a hard link to someone's private file is refused.
+    private static func openLockFile(_ path: String) -> Int32 {
+        for _ in 0..<2 {
+            let created = open(path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o666)
+            if created >= 0 {
+                fchmod(created, 0o666)   // not narrowed by the umask
+                return created
+            }
+            guard errno == EEXIST else { return -1 }
+            let existing = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+            if existing >= 0 {
+                var info = stat()
+                if fstat(existing, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 { return existing }
+                Darwin.close(existing)
+                return -1
+            }
+            guard errno == ENOENT else { return -1 }   // removed in between: create it
+        }
+        return -1
     }
 
     /// The lock also goes when the process exits or crashes.
@@ -176,10 +199,8 @@ public final class HIDTransport: WatchTransport, @unchecked Sendable {
         self.inputBuffer = .allocate(capacity: inputBufferSize)
 
         let r = IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeNone))
-        guard r == kIOReturnSuccess else {
-            inputBuffer.deallocate()
-            throw TransportError.openFailed(r)
-        }
+        // deinit runs after this throw and frees the buffer.
+        guard r == kIOReturnSuccess else { throw TransportError.openFailed(r) }
         startRunLoop()
     }
 
