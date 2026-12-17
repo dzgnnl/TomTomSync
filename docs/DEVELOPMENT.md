@@ -37,13 +37,14 @@ the Command Line Tools. `--zip` creates `build/TomTomSync-<version>.zip`.
 ## Releases
 
 Run **Actions → Release → Run workflow** on `main` and enter the version, e.g.
-`v0.2.0`. A new version tags the commit the run was started on; an existing tag
-must point to a commit on `main`. The source is built and tested without release
+`v0.2.0`. The run builds and tags the commit it was started on. If the tag already
+exists it must point at that commit; to finish a release whose run failed, re-run
+the failed jobs of that run. The source is built and tested without release
 credentials, then separate jobs publish the release and update the cask.
 
-A published version is never replaced: running the workflow again for an existing
-release keeps its archive and only rewrites the cask, with the checksum of the
-published archive. To ship a fix, release a new version.
+A published version is never replaced: a re-run for an existing release keeps its
+archive and only rewrites the cask, with the checksum of the published archive. To
+ship a fix, release a new version.
 
 The archive is tied to the build at each step: the publishing job compares its
 checksum with the one from the build job and checks that the tag points at the built

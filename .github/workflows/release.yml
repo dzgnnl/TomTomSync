@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version tag vX.Y.Z (created on main's latest commit if it doesn't exist yet)
+        description: Version tag vX.Y.Z (created on main's latest commit)
         required: true
         type: string
 
@@ -29,7 +29,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify release tag and check out its source
+      - name: Verify the release tag
         id: verify
         env:
           VERSION: ${{ inputs.version }}
@@ -38,19 +38,20 @@ jobs:
             echo "::error::Version must be a vX.Y.Z tag"
             exit 1
           fi
-          git fetch origin +refs/heads/main:refs/remotes/origin/main --tags
-          if TAG_SHA=$(git rev-parse --verify --quiet "refs/tags/$VERSION^{commit}"); then
-            if ! git merge-base --is-ancestor "$TAG_SHA" refs/remotes/origin/main; then
-              echo "::error::Release tag must point to a commit on main"
+          # The provenance names the commit the run was started on, so that is
+          # the only commit this run may build.
+          TAG_SHA=$GITHUB_SHA
+          git fetch origin --tags
+          if EXISTING=$(git rev-parse --verify --quiet "refs/tags/$VERSION^{commit}"); then
+            if [ "$EXISTING" != "$TAG_SHA" ]; then
+              echo "::error::Tag $VERSION points at $EXISTING, not at the commit this run was started on ($TAG_SHA). To finish an earlier release, re-run the failed jobs of its own run."
               exit 1
             fi
           else
-            # New version: tag the dispatched commit locally so build-app.sh picks
-            # up the version; the publish job pushes the tag with the release.
-            TAG_SHA=$GITHUB_SHA
+            # New version: tag locally so build-app.sh picks up the version;
+            # the publish job pushes the tag with the release.
             git tag "$VERSION" "$TAG_SHA"
           fi
-          git checkout --detach "$TAG_SHA"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha=$TAG_SHA" >> "$GITHUB_OUTPUT"
 
